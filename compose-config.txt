@@ -1,0 +1,106 @@
+name: app1
+services:
+  caddy:
+    build:
+      context: C:\Users\anonimo\Desktop\app1\infra
+      dockerfile: Caddy.Dockerfile
+    depends_on:
+      realtime:
+        condition: service_started
+        required: true
+      srs:
+        condition: service_started
+        required: true
+    environment:
+      ACME_EMAIL: admin@example.com
+      PUBLIC_DOMAIN: live.example.com
+    image: liveminimal-caddy:vps
+    networks:
+      default: null
+    ports:
+      - mode: ingress
+        target: 80
+        published: "80"
+        protocol: tcp
+      - mode: ingress
+        target: 443
+        published: "443"
+        protocol: tcp
+    restart: unless-stopped
+    volumes:
+      - type: volume
+        source: caddy_data
+        target: /data
+        volume: {}
+      - type: volume
+        source: caddy_config
+        target: /config
+        volume: {}
+  postgres:
+    environment:
+      POSTGRES_DB: liveminimal
+      POSTGRES_PASSWORD: change_this_password
+      POSTGRES_USER: liveminimal
+    image: postgres:16
+    networks:
+      default: null
+    restart: unless-stopped
+    volumes:
+      - type: volume
+        source: postgres_data
+        target: /var/lib/postgresql/data
+        volume: {}
+  realtime:
+    build:
+      context: C:\Users\anonimo\Desktop\app1\server
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_started
+        required: true
+    environment:
+      DB_PASSWORD: change_this_password
+      DB_URL: jdbc:postgresql://postgres:5432/liveminimal
+      DB_USER: liveminimal
+      PORT: "8080"
+      STREAM_APP: live
+      STREAM_HLS_PORT: "443"
+      STREAM_HOST: live.example.com
+      STREAM_PUBLIC_PLAYBACK_BASE_URL: https://live.example.com/live
+      STREAM_PUBLIC_RTMP_BASE_URL: rtmp://live.example.com/live
+      STREAM_RTMP_PORT: "1935"
+    expose:
+      - "8080"
+    image: liveminimal-realtime:vps
+    networks:
+      default: null
+    restart: unless-stopped
+  srs:
+    build:
+      context: C:\Users\anonimo\Desktop\app1\infra\streaming
+      dockerfile: Dockerfile
+    command:
+      - ./objs/srs
+      - -c
+      - conf/srs.conf
+    expose:
+      - "8088"
+    image: liveminimal-srs:vps
+    networks:
+      default: null
+    ports:
+      - mode: ingress
+        target: 1935
+        published: "1935"
+        protocol: tcp
+    restart: unless-stopped
+networks:
+  default:
+    name: app1_default
+volumes:
+  caddy_config:
+    name: app1_caddy_config
+  caddy_data:
+    name: app1_caddy_data
+  postgres_data:
+    name: app1_postgres_data
